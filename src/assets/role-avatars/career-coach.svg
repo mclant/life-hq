@@ -1,0 +1,76 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 160 160"
+  role="img"
+  aria-labelledby="title-career_coach"
+>
+  <title id="title-career_coach">Career Coach avatar</title>
+  <g fill="none" fill-rule="evenodd">
+    <path
+      d="M116 99l18-22M125 104l18-22M122 93h14M128 86h13"
+      fill="none"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <path
+      d="M34 151c4-30 23-48 47-48s43 18 47 48z"
+      fill="#f7f7f7"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M42 151c2-21 10-36 24-44v44M119 151c-2-21-10-36-24-44v44"
+      fill="#232323"
+    />
+    <path
+      d="M58 91c5 13 38 13 44 0l-3 25H61z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M45 59c0-26 14-43 36-43s36 17 36 43c0 30-14 49-36 49S45 89 45 59z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M47 54c3-23 17-35 37-34 16 1 28 12 30 31-11-6-23-8-34-6-15 2-23 7-33 9z"
+      fill="#232323"
+    />
+    <path
+      d="M57 60c4-3 9-3 13 0M91 60c4-3 9-3 13 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <circle cx="64" cy="70" r="3" fill="#232323" />
+    <circle cx="97" cy="70" r="3" fill="#232323" />
+    <path
+      d="M80 70c-3 8-3 13 2 15"
+      stroke="#232323"
+      stroke-width="2.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M70 92c7 6 16 6 23 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <path
+      d="M43 67c-8-2-11 12-1 18M119 67c8-2 11 12 1 18"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M66 108c6 9 23 9 29 0"
+      fill="none"
+      stroke="#232323"
+      stroke-width="2"
+    />
+    <circle cx="80" cy="120" r="3" fill="#232323" />
+  </g>
+</svg>

@@ -1,0 +1,79 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 160 160"
+  role="img"
+  aria-labelledby="title-personal_historian"
+>
+  <title id="title-personal_historian">Personal Historian avatar</title>
+  <g fill="none" fill-rule="evenodd">
+    <rect
+      x="116"
+      y="86"
+      width="35"
+      height="29"
+      fill="#f7f7f7"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path d="M116 96h35M127 106h13" stroke="#232323" stroke-width="2" />
+    <path
+      d="M34 151c4-30 22-47 47-47s43 17 47 47z"
+      fill="#f7f7f7"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M45 151c2-23 11-38 25-45v45M117 151c-2-23-11-38-25-45v45"
+      fill="#232323"
+    />
+    <path
+      d="M58 91c5 13 38 13 44 0l-3 25H61z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M45 59c0-26 14-43 36-43s36 17 36 43c0 30-14 49-36 49S45 89 45 59z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M41 58c0-26 16-42 40-42s39 16 39 42v45c-13-8-20-21-21-41-10 7-28 7-38 0-1 20-8 33-20 41z"
+      fill="#232323"
+    />
+    <path
+      d="M57 60c4-3 9-3 13 0M91 60c4-3 9-3 13 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <circle cx="64" cy="70" r="3" fill="#232323" />
+    <circle cx="97" cy="70" r="3" fill="#232323" />
+    <path
+      d="M80 70c-3 8-3 13 2 15"
+      stroke="#232323"
+      stroke-width="2.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M70 92c7 6 16 6 23 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <path
+      d="M43 67c-8-2-11 12-1 18M119 67c8-2 11 12 1 18"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M65 108c7 12 24 12 31 0"
+      fill="none"
+      stroke="#232323"
+      stroke-width="2"
+    />
+    <path d="M80 122l5 9-5 9-5-9z" fill="#232323" />
+  </g>
+</svg>

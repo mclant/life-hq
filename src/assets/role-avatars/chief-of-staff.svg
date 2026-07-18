@@ -1,0 +1,59 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 160 160"
+  role="img"
+  aria-labelledby="title-chief_of_staff"
+>
+  <title id="title-chief_of_staff">Chief of Staff avatar</title>
+  <g fill="none" fill-rule="evenodd">
+    <circle cx="49" cy="123" r="3" fill="#f7f7f7" />
+    <circle cx="111" cy="123" r="3" fill="#f7f7f7" />
+    <path d="M34 151c4-31 22-49 47-49s43 18 47 49z" fill="#232323" />
+    <path d="M62 105l18 28 19-28" fill="#f7f7f7" />
+    <path d="M80 132v19" stroke="#f7f7f7" stroke-width="2" />
+    <path
+      d="M58 91c5 13 38 13 44 0l-3 25H61z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M45 59c0-26 14-43 36-43s36 17 36 43c0 30-14 49-36 49S45 89 45 59z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <circle cx="82" cy="31" r="11" fill="#232323" />
+    <path
+      d="M48 55c1-23 15-37 34-36 18 1 30 15 30 37-14-10-25-12-37-8-10 4-17 7-27 7z"
+      fill="#232323"
+    />
+    <path
+      d="M57 60c4-3 9-3 13 0M91 60c4-3 9-3 13 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <circle cx="64" cy="70" r="3" fill="#232323" />
+    <circle cx="97" cy="70" r="3" fill="#232323" />
+    <path
+      d="M80 70c-3 8-3 13 2 15"
+      stroke="#232323"
+      stroke-width="2.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M70 92c7 6 16 6 23 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <path
+      d="M43 67c-8-2-11 12-1 18M119 67c8-2 11 12 1 18"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path d="M80 108l-6 12 7 16 7-16z" fill="#232323" />
+  </g>
+</svg>

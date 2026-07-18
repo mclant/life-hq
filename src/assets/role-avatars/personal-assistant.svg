@@ -1,0 +1,71 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 160 160"
+  role="img"
+  aria-labelledby="title-personal_assistant"
+>
+  <title id="title-personal_assistant">Personal Assistant avatar</title>
+  <g fill="none" fill-rule="evenodd">
+    <path
+      d="M132 77c-9 0-13 7-13 16v8l-5 6h36l-5-6v-8c0-9-4-16-13-16z"
+      fill="#232323"
+    />
+    <path d="M126 110c2 5 10 5 12 0" stroke="#232323" stroke-width="2" />
+    <path
+      d="M34 151c4-30 22-47 47-47s43 17 47 47z"
+      fill="#f7f7f7"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path d="M56 106l24 20 25-20" fill="#232323" />
+    <path
+      d="M58 91c5 13 38 13 44 0l-3 25H61z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M45 59c0-26 14-43 36-43s36 17 36 43c0 30-14 49-36 49S45 89 45 59z"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M47 54c2-23 16-35 36-35 15 0 27 10 31 27-22 1-39-2-67 8z"
+      fill="#232323"
+    />
+    <path
+      d="M57 60c4-3 9-3 13 0M91 60c4-3 9-3 13 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <circle cx="64" cy="70" r="3" fill="#232323" />
+    <circle cx="97" cy="70" r="3" fill="#232323" />
+    <path
+      d="M80 70c-3 8-3 13 2 15"
+      stroke="#232323"
+      stroke-width="2.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M70 92c7 6 16 6 23 0"
+      stroke="#232323"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <path
+      d="M43 67c-8-2-11 12-1 18M119 67c8-2 11 12 1 18"
+      fill="#d9d9d9"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <path
+      d="M114 64c8 3 12 10 10 19"
+      fill="none"
+      stroke="#232323"
+      stroke-width="3"
+    />
+    <circle cx="115" cy="64" r="3" fill="#232323" />
+  </g>
+</svg>
