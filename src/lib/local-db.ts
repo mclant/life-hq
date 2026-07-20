@@ -2,6 +2,8 @@ import type { Role } from "@/types/database";
 
 const DB_NAME = "life-hq-local";
 const DB_VERSION = 1;
+const LIFE_HQ_CONTEXT =
+  "You are inside the website 'Life HQ', a place where agents work together in different contexts to assist the user in all areas of life.";
 
 export type ReasoningEffort = "none" | "low" | "medium" | "high";
 
@@ -245,6 +247,27 @@ export async function saveAgentBrief(brief: AgentBrief) {
   });
 }
 
+export async function seedAgentContext(userId: string, role: Role) {
+  const identityMemory = `You are ${role.agent_name}, the user's ${role.role_title}.`;
+  const existingMemories = await listRoleMemories(userId, role.id);
+  const hasIdentityMemory = existingMemories.some(
+    (memory) => memory.text === identityMemory,
+  );
+
+  await getAgentBrief(userId, role);
+
+  if (hasIdentityMemory) return;
+
+  await addMemory({
+    userId,
+    roleId: role.id,
+    type: "fact",
+    text: identityMemory,
+    importance: 5,
+    confidence: 1,
+  });
+}
+
 export async function addMemory(
   memory: Omit<LocalMemory, "id" | "createdAt" | "updatedAt">,
 ) {
@@ -330,6 +353,7 @@ export function composeAgentContext(role: Role, pack: AgentMemoryPack) {
     : "No prior conversation in this workspace.";
 
   return [
+    LIFE_HQ_CONTEXT,
     `You are ${role.agent_name}, the user's ${role.role_title}.`,
     role.instructions ? `Role instructions:\n${role.instructions}` : "",
     `Current agent brief:\n${pack.brief.markdown}`,

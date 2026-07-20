@@ -24,6 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { seedAgentContext } from "@/lib/local-db";
 import { customRoleTemplate, getRoleTemplate } from "@/lib/role-templates";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -177,8 +178,8 @@ function ChiefOfStaffSetup({
   );
 
   const mutation = useMutation({
-    mutationFn: () =>
-      createRole({
+    mutationFn: async () => {
+      const role = await createRole({
         userId,
         teamId,
         templateId: chiefTemplate.id,
@@ -190,7 +191,11 @@ function ChiefOfStaffSetup({
         avatarKey: "chief-of-staff",
         sortOrder: 0,
         isCoreRole: true,
-      }),
+      });
+
+      await seedAgentContext(userId, role);
+      return role;
+    },
     onSuccess: onCreated,
   });
 
@@ -332,13 +337,13 @@ function CreateRolePanel({
   const [instructions, setInstructions] = useState("");
 
   const mutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const isCustom = selectedTemplateId === "custom";
       const roleTitle = isCustom
         ? customTitle
         : (selectedTemplate?.title ?? "");
 
-      return createRole({
+      const role = await createRole({
         userId,
         teamId,
         templateId: isCustom ? null : selectedTemplateId,
@@ -351,6 +356,9 @@ function CreateRolePanel({
         avatarKey: isCustom ? "custom" : selectedTemplateId,
         sortOrder: existingRoles.length * 10 + 10,
       });
+
+      await seedAgentContext(userId, role);
+      return role;
     },
     onSuccess: onCreated,
   });

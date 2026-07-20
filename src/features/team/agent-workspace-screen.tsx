@@ -246,8 +246,8 @@ function AgentWorkspace({
   }
 
   return (
-    <section className="grid min-h-[calc(100vh-5rem)] grid-cols-1 bg-slate-50 lg:grid-cols-[minmax(24rem,0.9fr)_minmax(0,1.1fr)]">
-      <aside className="border-b border-slate-200 bg-white px-5 py-6 lg:border-b-0 lg:border-r lg:px-7">
+    <section className="grid h-[calc(100vh-5rem)] min-h-0 grid-cols-1 grid-rows-[minmax(12rem,0.46fr)_minmax(0,0.54fr)] overflow-hidden bg-slate-50 lg:grid-cols-[minmax(24rem,0.9fr)_minmax(0,1.1fr)] lg:grid-rows-none">
+      <aside className="min-h-0 overflow-y-auto border-b border-slate-200 bg-white px-5 py-6 lg:border-b-0 lg:border-r lg:px-7">
         <Button variant="ghost" size="sm" asChild>
           <Link to="/">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -351,7 +351,7 @@ function AgentWorkspace({
         </div>
       </aside>
 
-      <div className="flex min-h-[calc(100vh-5rem)] flex-col bg-slate-50">
+      <div className="flex min-h-0 flex-col bg-slate-50">
         <div className="border-b border-slate-200 bg-white px-5 py-4">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -371,7 +371,7 @@ function AgentWorkspace({
           </div>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-6">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-6">
           {messages.map((message) => (
             <ChatBubble key={message.id} message={message} />
           ))}

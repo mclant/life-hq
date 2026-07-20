@@ -9,7 +9,9 @@ type OpenAiResponse = {
     }>;
   }>;
   error?: {
+    code?: string;
     message?: string;
+    type?: string;
   };
 };
 
@@ -70,7 +72,7 @@ export async function createOpenAiResponse({
   const data = (await response.json()) as OpenAiResponse;
 
   if (!response.ok) {
-    throw new Error(data.error?.message ?? "OpenAI returned an error.");
+    throw new Error(formatOpenAiError(data));
   }
 
   const text =
@@ -86,4 +88,21 @@ export async function createOpenAiResponse({
   }
 
   return text;
+}
+
+function formatOpenAiError(data: OpenAiResponse) {
+  const message = data.error?.message ?? "OpenAI returned an error.";
+  const code = data.error?.code?.toLowerCase() ?? "";
+  const type = data.error?.type?.toLowerCase() ?? "";
+  const normalized = message.toLowerCase();
+  const isQuotaError =
+    code.includes("quota") ||
+    type.includes("quota") ||
+    normalized.includes("exceeded your current quota");
+
+  if (isQuotaError) {
+    return "Your OpenAI API key is out of quota or billing is not active. Check your OpenAI plan and billing details, then try again.";
+  }
+
+  return message;
 }

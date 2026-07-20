@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { Eye, EyeOff, Save } from "lucide-react";
+import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -8,12 +9,19 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   getLocalSettings,
   saveLocalSettings,
   type ReasoningEffort,
 } from "@/lib/local-db";
 import { modelOptions, reasoningOptions } from "@/lib/openai-client";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { useAuth } from "@/providers/auth-provider";
 import type { User } from "@supabase/supabase-js";
 
@@ -38,6 +46,10 @@ export function SettingsScreen() {
 }
 
 function SettingsPanel({ user, userName }: { user: User; userName: string }) {
+  const [profileName, setProfileName] = useState(userName);
+  const [savedProfileName, setSavedProfileName] = useState(userName);
+  const [isSavingName, setIsSavingName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("gpt-5.1");
   const [customModel, setCustomModel] = useState("");
@@ -46,36 +58,87 @@ function SettingsPanel({ user, userName }: { user: User; userName: string }) {
   const [showKey, setShowKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const isProfileNameDirty =
+    profileName.trim() !== savedProfileName.trim();
+  const showProfileSave = isProfileNameDirty || isSavingName;
+
+  useEffect(() => {
+    setProfileName(userName);
+    setSavedProfileName(userName);
+  }, [userName]);
 
   useEffect(() => {
     getLocalSettings(user.id).then((settings) => {
+      const hasListedModel = modelOptions.some(
+        (option) => option.value === settings.model,
+      );
+
       setApiKey(settings.openAiApiKey);
-      setModel(settings.model);
+      setModel(
+        hasListedModel
+          ? settings.model
+          : (modelOptions[0]?.value ?? settings.model),
+      );
       setReasoningEffort(settings.reasoningEffort);
-      if (!modelOptions.some((option) => option.value === settings.model)) {
+      if (!hasListedModel) {
         setCustomModel(settings.model);
       }
     });
   }, [user.id]);
 
+  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+
+    const nextName = profileName.trim();
+    if (!nextName) return;
+
+    setIsSavingName(true);
+    setNameError(null);
+
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        full_name: nextName,
+        name: nextName,
+      },
+    });
+
+    setIsSavingName(false);
+
+    if (error) {
+      setNameError(error.message);
+      return;
+    }
+
+    setProfileName(nextName);
+    setSavedProfileName(nextName);
+    toast.success("Name successfully updated");
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSaving(true);
 
-    await saveLocalSettings({
-      userId: user.id,
-      openAiApiKey: apiKey.trim(),
-      model: customModel.trim() || model,
-      reasoningEffort,
-    });
+    try {
+      await Promise.all([
+        saveLocalSettings({
+          userId: user.id,
+          openAiApiKey: apiKey.trim(),
+          model: customModel.trim() || model,
+          reasoningEffort,
+        }),
+        wait(1000),
+      ]);
 
-    setSavedAt(
-      new Date().toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-      }),
-    );
-    setIsSaving(false);
+      setSavedAt(
+        new Date().toLocaleTimeString([], {
+          hour: "numeric",
+          minute: "2-digit",
+        }),
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -92,15 +155,49 @@ function SettingsPanel({ user, userName }: { user: User; userName: string }) {
           <CardHeader>
             <CardTitle>Profile</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Name</Label>
-              <Input value={userName} readOnly />
-            </div>
-            <div className="space-y-2">
-              <Label>Email</Label>
-              <Input value={user.email ?? ""} readOnly />
-            </div>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleProfileSubmit}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="profile-name">Name</Label>
+                  <Input
+                    id="profile-name"
+                    value={profileName}
+                    onChange={(event) => setProfileName(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="profile-email">Email</Label>
+                  <Input
+                    id="profile-email"
+                    value={user.email ?? ""}
+                    readOnly
+                  />
+                </div>
+              </div>
+              {nameError ? (
+                <p className="text-sm font-medium text-destructive">
+                  {nameError}
+                </p>
+              ) : null}
+              <div
+                className={
+                  showProfileSave
+                    ? "max-h-14 translate-y-0 overflow-hidden opacity-100 transition-all duration-200 ease-out"
+                    : "pointer-events-none max-h-0 -translate-y-1 overflow-hidden opacity-0 transition-all duration-200 ease-out"
+                }
+              >
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={isSavingName || !profileName.trim() || !isProfileNameDirty}
+                >
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                  {isSavingName ? "Saving..." : "Save profile"}
+                </Button>
+              </div>
+            </form>
           </CardContent>
         </Card>
 
@@ -143,39 +240,45 @@ function SettingsPanel({ user, userName }: { user: User; userName: string }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="model">Model</Label>
-                  <select
-                    id="model"
+                  <Select
                     value={model}
-                    onChange={(event) => {
-                      setModel(event.target.value);
+                    onValueChange={(value) => {
+                      setModel(value);
                       setCustomModel("");
                     }}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-medium ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   >
-                    {modelOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="model">
+                      <SelectValue placeholder="Choose a model" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {modelOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="reasoning">Reasoning</Label>
-                  <select
-                    id="reasoning"
+                  <Select
                     value={reasoningEffort}
-                    onChange={(event) =>
-                      setReasoningEffort(event.target.value as ReasoningEffort)
+                    onValueChange={(value) =>
+                      setReasoningEffort(value as ReasoningEffort)
                     }
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-medium ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   >
-                    {reasoningOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="reasoning">
+                      <SelectValue placeholder="Choose reasoning" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {reasoningOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
@@ -206,6 +309,10 @@ function SettingsPanel({ user, userName }: { user: User; userName: string }) {
       </div>
     </section>
   );
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 function getUserDisplayName(user: User) {
