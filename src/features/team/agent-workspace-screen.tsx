@@ -1,17 +1,21 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useParams } from "@tanstack/react-router";
 import {
-  ArrowLeft,
-  Brain,
-  Database,
-  MessageCircle,
-  Save,
-  Send,
-  Shield,
-} from "lucide-react";
+  FormEvent,
+  KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Save, Send } from "lucide-react";
 
-import { AppShell } from "@/components/app-shell";
+import { AppLoading } from "@/components/app-loading";
+import {
+  MarkdownMessage,
+  StreamingMarkdownMessage,
+} from "@/components/markdown-message";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -22,40 +26,39 @@ import {
   buildMemoryPack,
   composeAgentContext,
   getAgentBrief,
+  getFinancialDashboardSummary,
   getLocalSettings,
   getOrCreateConversation,
+  importPlaidFinancialData,
   listMessages,
   listRoleMemories,
-  listRoleMessages,
   saveAgentBrief,
+  saveFinancialGoalFromText,
   touchConversation,
   type LocalMessage,
 } from "@/lib/local-db";
 import { createOpenAiResponse } from "@/lib/openai-client";
-import { isSupabaseConfigured } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
+import type { Role } from "@/types/database";
+import { FinancialDashboard } from "../finance/financial-dashboard";
+import { buildFinancialAgentSkillContext } from "../finance/financial-agent-skills";
+import {
+  exchangePlaidPublicToken,
+  listFinancialConnections,
+  openPlaidLink,
+} from "../finance/financial-connections-api";
+import { getRoleAvatarSrc } from "./role-avatar-assets";
 import { getRole } from "./team-api";
 
-export function AgentWorkspaceScreen() {
-  const { roleId } = useParams({ from: "/agents/$roleId" });
+const CHAT_COMPOSER_MAX_LINES = 4;
+
+export function AgentWorkspaceScreen({ roleId }: { roleId: string }) {
   const auth = useAuth();
-  const { signOut } = auth;
 
-  if (auth.isLoading) return <AppLoading />;
-  if (!auth.user || !isSupabaseConfigured) return <Navigate to="/auth" />;
+  if (!auth.user) return <AppLoading />;
 
-  const userName = getUserDisplayName(auth.user);
-
-  return (
-    <AppShell
-      userEmail={auth.user.email}
-      userName={userName}
-      onSignOut={signOut}
-    >
-      <AgentWorkspace userId={auth.user.id} roleId={roleId} />
-    </AppShell>
-  );
+  return <AgentWorkspace userId={auth.user.id} roleId={roleId} />;
 }
 
 function AgentWorkspace({
@@ -70,6 +73,14 @@ function AgentWorkspace({
   const [contextDraft, setContextDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [isConnectingBank, setIsConnectingBank] = useState(false);
+  const [streamingAssistantMessageId, setStreamingAssistantMessageId] =
+    useState<string | null>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement>(null);
+  const streamedAssistantMessageIds = useRef(new Set<string>());
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
 
   const roleQuery = useQuery({
     queryKey: ["role", userId, roleId],
@@ -99,11 +110,6 @@ function AgentWorkspace({
     queryFn: () => listRoleMemories(userId, roleId),
   });
 
-  const allRoleMessagesQuery = useQuery({
-    queryKey: ["local-role-messages", userId, roleId],
-    queryFn: () => listRoleMessages(userId, roleId),
-  });
-
   const briefQuery = useQuery({
     queryKey: ["agent-brief", userId, roleId],
     queryFn: () => getAgentBrief(userId, roleQuery.data!),
@@ -116,6 +122,48 @@ function AgentWorkspace({
   const messages = messagesQuery.data ?? [];
   const memories = memoriesQuery.data ?? [];
   const dashboard = useMemo(() => getDashboardConfig(role), [role]);
+  const isFinancialDashboard = role?.template_id === "financial_advisor";
+
+  const financialSummaryQuery = useQuery({
+    queryKey: ["financial-dashboard-summary", userId],
+    queryFn: () => getFinancialDashboardSummary(userId),
+    enabled: isFinancialDashboard,
+  });
+
+  const financialConnectionsQuery = useQuery({
+    queryKey: ["financial-connections", userId],
+    queryFn: () => listFinancialConnections(userId),
+    enabled: isFinancialDashboard,
+  });
+
+  const scrollToLatestMessage = useCallback(() => {
+    if (!shouldAutoScrollRef.current) return;
+    messagesEndRef.current?.scrollIntoView({ block: "end" });
+  }, []);
+
+  useEffect(() => {
+    scrollToLatestMessage();
+  }, [isSending, messages.length, scrollToLatestMessage]);
+
+  useLayoutEffect(() => {
+    resizeChatComposer(chatInputRef.current);
+  }, [draft]);
+
+  const handleStreamingComplete = useCallback((messageId: string) => {
+    streamedAssistantMessageIds.current.add(messageId);
+    setStreamingAssistantMessageId((currentId) =>
+      currentId === messageId ? null : currentId,
+    );
+  }, []);
+
+  function handleMessagesScroll() {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    shouldAutoScrollRef.current = distanceFromBottom < 96;
+  }
 
   async function refreshLocalData() {
     await Promise.all([
@@ -138,6 +186,68 @@ function AgentWorkspace({
     if (!briefQuery.data) return;
     await saveAgentBrief({ ...briefQuery.data, markdown });
     await refreshLocalData();
+  }
+
+  function handleStartFinancialGoalChat() {
+    if (!role) return;
+
+    setDraft(
+      `Hey ${role.agent_name}, I want to set a monthly spending goal. My target is $`,
+    );
+    window.requestAnimationFrame(() => chatInputRef.current?.focus());
+  }
+
+  async function handleConnectBank() {
+    if (isConnectingBank) return;
+
+    setError(null);
+    setIsConnectingBank(true);
+
+    try {
+      await openPlaidLink({
+        onSuccess: async (publicToken, metadata) => {
+          const result = await exchangePlaidPublicToken({
+            publicToken,
+            institution: metadata.institution,
+          });
+
+          await importPlaidFinancialData({
+            userId,
+            connectionId: result.connection.id,
+            institutionName:
+              result.connection.institution_name ??
+              metadata.institution?.name ??
+              null,
+            accounts: result.accounts,
+            transactions: result.transactions,
+          });
+
+          await Promise.all([
+            queryClient.invalidateQueries({
+              queryKey: ["financial-dashboard-summary", userId],
+            }),
+            queryClient.invalidateQueries({
+              queryKey: ["financial-connections", userId],
+            }),
+          ]);
+
+          if (result.warning) {
+            setError(result.warning);
+          }
+        },
+        onExit: (error) => {
+          if (error) {
+            setError("Bank connection was not completed.");
+          }
+        },
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not connect bank.",
+      );
+    } finally {
+      setIsConnectingBank(false);
+    }
   }
 
   async function handleAddContext(event: FormEvent<HTMLFormElement>) {
@@ -188,10 +298,23 @@ function AgentWorkspace({
         ["local-messages", conversation.id],
         [...messages, userMessage],
       );
+      shouldAutoScrollRef.current = true;
+      scrollToLatestMessage();
+
+      const financialSkillContext =
+        role.template_id === "financial_advisor"
+          ? await buildFinancialAgentSkillContext(userId)
+          : "";
+      const instructions = [
+        composeAgentContext(role, pack),
+        financialSkillContext,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
       const answer = await createOpenAiResponse({
         settings,
-        instructions: composeAgentContext(role, pack),
+        instructions,
         input,
       });
 
@@ -210,17 +333,34 @@ function AgentWorkspace({
         conversationId: conversation.id,
         input,
       });
+      const savedFinancialGoal =
+        role.template_id === "financial_advisor"
+          ? await saveFinancialGoalFromText(userId, input)
+          : false;
 
       queryClient.setQueryData<LocalMessage[]>(
         ["local-messages", conversation.id],
         [...messages, userMessage, assistantMessage],
       );
+      setStreamingAssistantMessageId(assistantMessage.id);
       await refreshLocalData();
+      if (savedFinancialGoal) {
+        await queryClient.invalidateQueries({
+          queryKey: ["financial-dashboard-summary", userId],
+        });
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Something failed.");
     } finally {
       setIsSending(false);
     }
+  }
+
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!event.metaKey || event.key !== "Enter") return;
+
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
   }
 
   if (
@@ -246,59 +386,34 @@ function AgentWorkspace({
   }
 
   return (
-    <section className="grid h-[calc(100vh-5rem)] min-h-0 grid-cols-1 grid-rows-[minmax(12rem,0.46fr)_minmax(0,0.54fr)] overflow-hidden bg-slate-50 lg:grid-cols-[minmax(24rem,0.9fr)_minmax(0,1.1fr)] lg:grid-rows-none">
+    <section className="grid h-screen min-h-0 grid-cols-1 grid-rows-[minmax(12rem,0.46fr)_minmax(0,0.54fr)] overflow-hidden bg-slate-50 lg:grid-cols-[minmax(24rem,0.9fr)_minmax(0,1.1fr)] lg:grid-rows-none">
       <aside className="min-h-0 overflow-y-auto border-b border-slate-200 bg-white px-5 py-6 lg:border-b-0 lg:border-r lg:px-7">
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Home
-          </Link>
-        </Button>
-
-        <div className="mt-6">
-          <p className="text-sm font-semibold text-primary">
-            {role.role_title}
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold leading-tight text-foreground">
-            {role.agent_name}
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            {role.description}
-          </p>
-        </div>
-
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <DashboardStat
-            icon={Brain}
-            label="Memories"
-            value={String(memories.length)}
-          />
-          <DashboardStat
-            icon={MessageCircle}
-            label="Messages"
-            value={String(allRoleMessagesQuery.data?.length ?? 0)}
-          />
-          <DashboardStat
-            icon={Database}
-            label="Model"
-            value={settings?.model ?? "Unset"}
-          />
-          <DashboardStat icon={Shield} label="Context" value="Local" />
-        </div>
-
-        <div className="mt-6 grid gap-3">
-          {dashboard.panels.map((panel) => (
-            <Card key={panel.title} className="rounded-lg">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm">{panel.title}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm leading-6 text-muted-foreground">
-                  {panel.body}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
+        <div>
+          {isFinancialDashboard ? (
+            <FinancialDashboard
+              summary={financialSummaryQuery.data}
+              agentName={role.agent_name}
+              connections={financialConnectionsQuery.data ?? []}
+              isConnectingBank={isConnectingBank}
+              onConnectBank={handleConnectBank}
+              onStartGoalChat={handleStartFinancialGoalChat}
+            />
+          ) : (
+            <div className="grid gap-3">
+              {dashboard.panels.map((panel) => (
+                <Card key={panel.title} className="rounded-lg">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">{panel.title}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm leading-6 text-muted-foreground">
+                      {panel.body}
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
 
         <BriefEditor
@@ -352,30 +467,34 @@ function AgentWorkspace({
       </aside>
 
       <div className="flex min-h-0 flex-col bg-slate-50">
-        <div className="border-b border-slate-200 bg-white px-5 py-4">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-foreground">
-                Chat with {role.agent_name}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {settings?.reasoningEffort === "none"
-                  ? "Instant"
-                  : (settings?.reasoningEffort ?? "Medium")}{" "}
-                reasoning
-              </p>
-            </div>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/settings">Model settings</Link>
-            </Button>
+        <div className="border-b border-slate-200 bg-white px-5 py-3">
+          <div className="flex justify-center">
+            <AgentHeaderAvatar role={role} />
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-6">
-          {messages.map((message) => (
-            <ChatBubble key={message.id} message={message} />
-          ))}
-          {!messages.length ? (
+        <div
+          ref={messagesContainerRef}
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-6"
+          onScroll={handleMessagesScroll}
+        >
+          {messages.map((message) => {
+            const isStreaming =
+              message.id === streamingAssistantMessageId &&
+              !streamedAssistantMessageIds.current.has(message.id);
+
+            return (
+              <ChatBubble
+                key={message.id}
+                message={message}
+                isStreaming={isStreaming}
+                onStreamingComplete={handleStreamingComplete}
+                onStreamingProgress={scrollToLatestMessage}
+              />
+            );
+          })}
+          {isSending ? <ThinkingBubble /> : null}
+          {!messages.length && !isSending ? (
             <div className="mx-auto mt-24 max-w-md text-center">
               <h2 className="text-lg font-semibold text-foreground">
                 Start with what {role.agent_name} should know.
@@ -386,6 +505,7 @@ function AgentWorkspace({
               </p>
             </div>
           ) : null}
+          <div ref={messagesEndRef} />
         </div>
 
         <form
@@ -404,10 +524,13 @@ function AgentWorkspace({
           ) : null}
           <div className="flex items-end gap-3">
             <Textarea
+              ref={chatInputRef}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={handleComposerKeyDown}
               placeholder={`Message ${role.agent_name}`}
-              className="min-h-24 resize-none"
+              rows={1}
+              className="min-h-[2.375rem] resize-none overflow-y-hidden"
             />
             <Button
               type="submit"
@@ -424,24 +547,51 @@ function AgentWorkspace({
   );
 }
 
-function DashboardStat({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Brain;
-  label: string;
-  value: string;
-}) {
+function AgentHeaderAvatar({ role }: { role: Role }) {
+  const avatarSrc = getRoleAvatarSrc(role);
+
+  if (avatarSrc) {
+    return (
+      <img
+        src={avatarSrc}
+        alt={`${role.agent_name}, ${role.role_title}`}
+        className="h-14 w-14 object-contain"
+      />
+    );
+  }
+
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
-      <p className="mt-3 text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-1 truncate text-sm font-semibold text-foreground">
-        {value}
-      </p>
+    <div className="avatar-frame flex h-14 w-14 items-center justify-center rounded-full text-white shadow-soft">
+      <span className="text-xl font-semibold">
+        {role.agent_name.slice(0, 1).toUpperCase()}
+      </span>
     </div>
   );
+}
+
+function resizeChatComposer(textarea: HTMLTextAreaElement | null) {
+  if (!textarea) return;
+
+  const styles = window.getComputedStyle(textarea);
+  const fontSize = Number.parseFloat(styles.fontSize);
+  const lineHeight =
+    Number.parseFloat(styles.lineHeight) ||
+    (Number.isFinite(fontSize) ? fontSize * 1.5 : 20);
+  const paddingY =
+    Number.parseFloat(styles.paddingTop) +
+    Number.parseFloat(styles.paddingBottom);
+  const borderY =
+    Number.parseFloat(styles.borderTopWidth) +
+    Number.parseFloat(styles.borderBottomWidth);
+  const minScrollHeight = lineHeight + paddingY;
+  const maxScrollHeight = lineHeight * CHAT_COMPOSER_MAX_LINES + paddingY;
+
+  textarea.style.height = "auto";
+
+  const scrollHeight = Math.max(textarea.scrollHeight, minScrollHeight);
+  const nextScrollHeight = Math.min(scrollHeight, maxScrollHeight);
+  textarea.style.height = `${nextScrollHeight + borderY}px`;
+  textarea.style.overflowY = scrollHeight > maxScrollHeight ? "auto" : "hidden";
 }
 
 function BriefEditor({
@@ -482,20 +632,56 @@ function BriefEditor({
   );
 }
 
-function ChatBubble({ message }: { message: LocalMessage }) {
+function ChatBubble({
+  message,
+  isStreaming,
+  onStreamingComplete,
+  onStreamingProgress,
+}: {
+  message: LocalMessage;
+  isStreaming: boolean;
+  onStreamingComplete: (messageId: string) => void;
+  onStreamingProgress: () => void;
+}) {
   const isUser = message.role === "user";
+  const handleStreamingComplete = useCallback(() => {
+    onStreamingComplete(message.id);
+  }, [message.id, onStreamingComplete]);
+
+  if (!isUser) {
+    return (
+      <div className="max-w-[min(44rem,92%)] text-sm leading-6 text-foreground">
+        {isStreaming ? (
+          <StreamingMarkdownMessage
+            content={message.content}
+            onComplete={handleStreamingComplete}
+            onProgress={onStreamingProgress}
+          />
+        ) : (
+          <MarkdownMessage content={message.content} />
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
+    <div className="flex justify-end">
       <div
         className={cn(
-          "max-w-[min(44rem,86%)] rounded-lg px-4 py-3 text-sm leading-6 shadow-sm",
-          isUser
-            ? "bg-primary text-primary-foreground"
-            : "border border-slate-200 bg-white text-foreground",
+          "max-w-[min(44rem,86%)] rounded-lg bg-primary px-4 py-3 text-sm leading-6 text-primary-foreground shadow-sm",
         )}
       >
-        {message.content}
+        <span className="whitespace-pre-wrap">{message.content}</span>
+      </div>
+    </div>
+  );
+}
+
+function ThinkingBubble() {
+  return (
+    <div className="flex justify-start">
+      <div className="max-w-[min(44rem,92%)] text-sm leading-6 text-slate-400">
+        thinking...
       </div>
     </div>
   );
@@ -590,7 +776,9 @@ function getDashboardConfig(role?: {
   }
 
   return {
-    contextPlaceholder: `Add something ${role?.role_title ?? "this role"} should remember.`,
+    contextPlaceholder: `Add something ${
+      role?.role_title ?? "this role"
+    } should remember.`,
     panels: [
       {
         title: "Domain Context",
@@ -602,27 +790,4 @@ function getDashboardConfig(role?: {
       },
     ],
   };
-}
-
-function getUserDisplayName(user: {
-  user_metadata: Record<string, unknown>;
-  email?: string;
-}) {
-  const metadataName =
-    typeof user.user_metadata.full_name === "string"
-      ? user.user_metadata.full_name
-      : typeof user.user_metadata.name === "string"
-        ? user.user_metadata.name
-        : undefined;
-
-  if (metadataName?.trim()) return metadataName.trim();
-  return user.email || "You";
-}
-
-function AppLoading() {
-  return (
-    <main className="grid min-h-[calc(100vh-5rem)] place-items-center bg-background">
-      <div className="h-10 w-10 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-    </main>
-  );
 }

@@ -1,7 +1,6 @@
 import { FormEvent, useMemo, useState } from "react";
-import type { User } from "@supabase/supabase-js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -12,7 +11,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 
-import { AppShell } from "@/components/app-shell";
+import { AppLoading } from "@/components/app-loading";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -24,10 +23,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { seedAgentContext } from "@/lib/local-db";
+import { getLocalUserProfile, seedAgentContext } from "@/lib/local-db";
 import { customRoleTemplate, getRoleTemplate } from "@/lib/role-templates";
-import { isSupabaseConfigured } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { getUserDisplayName } from "@/lib/user-display";
 import { useAuth } from "@/providers/auth-provider";
 import type { Role } from "@/types/database";
 import {
@@ -41,13 +40,11 @@ import { getRoleAvatarSrc, getRoleAvatarSrcByKey } from "./role-avatar-assets";
 export function HomeScreen() {
   const auth = useAuth();
 
-  if (auth.isLoading) return <AppLoading />;
-  if (!auth.user || !isSupabaseConfigured) return <Navigate to="/auth" />;
+  if (!auth.user) return <AppLoading />;
 
   return (
     <TeamExperience
       userId={auth.user.id}
-      userEmail={auth.user.email}
       userName={getUserDisplayName(auth.user)}
     />
   );
@@ -55,14 +52,11 @@ export function HomeScreen() {
 
 function TeamExperience({
   userId,
-  userEmail,
   userName,
 }: {
   userId: string;
-  userEmail?: string;
   userName: string;
 }) {
-  const { signOut } = useAuth();
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
@@ -75,6 +69,11 @@ function TeamExperience({
     queryKey: ["roles", userId],
     queryFn: () => getRoles(userId),
     enabled: Boolean(teamQuery.data),
+  });
+
+  const localProfileQuery = useQuery({
+    queryKey: ["local-user-profile", userId],
+    queryFn: () => getLocalUserProfile(userId),
   });
 
   const templatesQuery = useQuery({
@@ -95,17 +94,15 @@ function TeamExperience({
 
   if (teamQuery.error || rolesQuery.error) {
     return (
-      <AppShell userEmail={userEmail} userName={userName} onSignOut={signOut}>
-        <Card className="mx-auto mt-16 max-w-xl">
-          <CardHeader>
-            <CardTitle>Something needs attention</CardTitle>
-            <CardDescription>
-              Supabase returned an error while loading your team. Confirm the
-              migration has been run and Row Level Security policies are active.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      </AppShell>
+      <Card className="mx-auto mt-16 max-w-xl">
+        <CardHeader>
+          <CardTitle>Something needs attention</CardTitle>
+          <CardDescription>
+            Supabase returned an error while loading your team. Confirm the
+            migration has been run and Row Level Security policies are active.
+          </CardDescription>
+        </CardHeader>
+      </Card>
     );
   }
 
@@ -113,19 +110,17 @@ function TeamExperience({
 
   if (!chiefOfStaff) {
     return (
-      <AppShell userEmail={userEmail} userName={userName} onSignOut={signOut}>
-        <ChiefOfStaffSetup
-          userId={userId}
-          teamId={teamQuery.data.id}
-          onCreated={invalidateRoles}
-        />
-      </AppShell>
+      <ChiefOfStaffSetup
+        userId={userId}
+        teamId={teamQuery.data.id}
+        onCreated={invalidateRoles}
+      />
     );
   }
 
   return (
-    <AppShell userEmail={userEmail} userName={userName} onSignOut={signOut}>
-      <section className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-7xl flex-col px-5 pb-16 pt-10 sm:px-8 lg:px-10">
+    <>
+      <section className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 pb-16 pt-10 sm:px-8 lg:px-10">
         <div className="flex justify-end">
           <Button variant="outline" onClick={() => setIsCreateOpen(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -134,14 +129,15 @@ function TeamExperience({
         </div>
 
         <div className="flex flex-1 flex-col items-center">
-          <UserNode name={userName} />
+          <UserNode
+            name={userName}
+            avatarSrc={localProfileQuery.data?.avatarDataUrl}
+          />
 
-          <div className="mt-20 w-full overflow-x-auto pb-4">
-            <div className="mx-auto flex w-max min-w-full justify-center gap-10 px-2 sm:gap-14 lg:gap-16">
-              {[chiefOfStaff, ...teamMembers].map((role) => (
-                <RoleNode key={role.id} role={role} />
-              ))}
-            </div>
+          <div className="mx-auto mt-20 grid w-full max-w-6xl grid-cols-2 justify-items-center gap-x-4 gap-y-12 px-2 md:grid-cols-3 md:gap-x-8 lg:grid-cols-4 xl:grid-cols-5">
+            {[chiefOfStaff, ...teamMembers].map((role) => (
+              <RoleNode key={role.id} role={role} />
+            ))}
           </div>
         </div>
       </section>
@@ -158,7 +154,7 @@ function TeamExperience({
           }}
         />
       ) : null}
-    </AppShell>
+    </>
   );
 }
 
@@ -205,7 +201,7 @@ function ChiefOfStaffSetup({
   }
 
   return (
-    <section className="mx-auto grid min-h-[calc(100vh-5rem)] w-full max-w-6xl grid-cols-1 items-center gap-10 px-6 py-10 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
+    <section className="mx-auto grid min-h-screen w-full max-w-6xl grid-cols-1 items-center gap-10 px-6 py-10 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
       <div>
         <p className="text-sm font-semibold text-primary">First appointment</p>
         <h1 className="mt-3 text-4xl font-semibold leading-tight text-foreground md:text-5xl">
@@ -260,11 +256,25 @@ function ChiefOfStaffSetup({
   );
 }
 
-function UserNode({ name }: { name: string }) {
+function UserNode({
+  name,
+  avatarSrc,
+}: {
+  name: string;
+  avatarSrc?: string | null;
+}) {
   return (
     <div className="mt-3 flex flex-col items-center text-center">
-      <div className="flex h-24 w-24 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm">
-        <UserRound className="h-10 w-10" aria-hidden="true" />
+      <div className="flex h-28 w-28 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm">
+        {avatarSrc ? (
+          <img
+            src={avatarSrc}
+            alt=""
+            className="h-full w-full rounded-full object-cover"
+          />
+        ) : (
+          <UserRound className="h-12 w-12" aria-hidden="true" />
+        )}
       </div>
       <p className="mt-4 max-w-56 truncate text-lg font-semibold text-foreground">
         {name}
@@ -275,7 +285,7 @@ function UserNode({ name }: { name: string }) {
 
 function RoleNode({ role }: { role: Role }) {
   return (
-    <div className="flex w-48 shrink-0 flex-col items-center text-center">
+    <div className="flex w-full max-w-48 flex-col items-center text-center">
       <AvatarFrame role={role} />
       <p className="mt-4 line-clamp-2 text-base font-semibold leading-6 text-foreground">
         {role.agent_name}
@@ -579,29 +589,5 @@ function AvatarFrame({
         {role.agent_name.slice(0, 1).toUpperCase()}
       </span>
     </div>
-  );
-}
-
-function getUserDisplayName(user: User) {
-  const metadataName =
-    typeof user.user_metadata.full_name === "string"
-      ? user.user_metadata.full_name
-      : typeof user.user_metadata.name === "string"
-        ? user.user_metadata.name
-        : undefined;
-
-  if (metadataName?.trim()) return metadataName.trim();
-
-  const emailName = user.email;
-  if (!emailName) return "You";
-
-  return emailName;
-}
-
-function AppLoading() {
-  return (
-    <main className="grid min-h-screen place-items-center bg-background">
-      <div className="h-10 w-10 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-    </main>
   );
 }
